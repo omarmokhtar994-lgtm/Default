@@ -287,3 +287,28 @@ All totals below exclude domain and email, which were not priced (see Gaps).
   - .com or .eg registration and renewal.
   - Email for 1–3 mailboxes (Zoho, Google Workspace, Microsoft 365, or a free tier such as Cloudflare Email Routing for forwarding).
 - Measured latency from Cairo to Helsinki, Nuremberg, Riyadh, Jeddah, Bahrain and UAE regions: not found.
+
+## Addendum: official-page prices and SLAs (Firecrawl extract, as of 2026-12-01)
+
+Official provider pages only; no conversions; "not found" means the fetched page did not expose it.
+
+| Provider | Plan | vCPU / RAM | Price | Notes | Source |
+|---|---|---|---|---|---|
+| Akamai/Linode | Shared CPU 8GB | ? / 8 GB | $40/mo ($0.06/h), 5 TB traffic | taxes collected separately | https://www.linode.com/pricing/ |
+| Akamai/Linode | Shared CPU 16GB | ? / 16 GB | $80/mo ($0.12/h), 8 TB | | https://www.linode.com/pricing/ |
+| Akamai/Linode | Dedicated 4 vCPU | 4 dedicated / 8 GB | $72/mo ($0.107/h), 5 TB | | https://www.linode.com/pricing/ |
+| AWS Lightsail | General purpose | 4 / 16 GB, 320 GB SSD, 6 TB | $84/mo | Bahrain/UAE availability not found | https://aws.amazon.com/lightsail/pricing/ |
+| AWS Lightsail | Compute optimized | 4 / 8 GB, 320 GB, 6 TB | $84/mo | | same |
+| AWS EC2 | c7g/t4g/m7g/c6i.xlarge, Bahrain/UAE | 4 | price not found | | https://aws.amazon.com/ec2/pricing/on-demand/ |
+| Azure | D4as_v5 Linux PAYG | 4 / 16 GiB | $125.56/mo (page default region; UAE/Qatar figure not found) | tax extra | https://azure.microsoft.com/en-us/pricing/details/virtual-machines/linux/ |
+| Azure | D4ps_v5 Linux PAYG | 4 / 16 GiB | $112.42/mo (page default region) | tax extra | same |
+| Google Cloud | e2/c4a/t2a-standard-4, Doha/Dammam | 4 | not found | | https://cloud.google.com/products/compute/pricing |
+| Oracle OCI (Middle East price list) | A1 Flex PAYG | per OCPU / GB | free allowance 3,000 OCPU-hours + 18,000 GB-hours per month; paid rate not exposed on this page | Jeddah, Riyadh, Abu Dhabi, Dubai | https://www.oracle.com/middleeast/cloud/price-list/ |
+| Contabo | Cloud VPS 4 | 4 / 8 GB, 100 GB SSD, unlimited traffic | $5.28/mo (24-month term), incl. VAT | region not found | https://contabo.com/en/pricing/ |
+| OVHcloud | VPS-2 | 4 / 8 GB, 75 GB NVMe, unlimited | from $8.50/mo | | https://us.ovhcloud.com/vps/ |
+| OVHcloud | VPS-3 | 6 / 12 GB, 100 GB NVMe | from $12.32/mo | | same |
+| Vultr | 4 vCPU row | | not found (starting $6/mo; Optimized from $30/mo) | | https://www.vultr.com/pricing/ |
+
+Backup storage: Backblaze B2 $6.95/TB-month (egress free up to 3x stored); Cloudflare R2 $0.015/GB-month, 10 GB free, free egress; Hetzner Object Storage €6.49/month base incl. 1 TB + 1 TB egress, excl. VAT (https://www.hetzner.com/storage/object-storage/); AWS S3 Standard $0.023/GB (general table; Bahrain rate not found).
+
+Contractual SLAs: Hetzner Cloud 99.9% monthly (https://www.hetzner.com/legal/cloud-server/); DigitalOcean Droplets 99.99% (https://www.digitalocean.com/sla/cpu-droplets); Akamai/Linode 99.99% GA (https://www.akamai.com/legal/sla-compute); OVHcloud VPS 99.9% (https://us.ovhcloud.com/legal/sla/vps/); Contabo 99.9% annual connectivity in T&Cs (https://contabo.com/en/legal/terms-and-conditions/); AWS EC2 99.5% single instance, 99.99% multi-AZ (https://aws.amazon.com/ec2/sla/); Vultr "100%" claim not verified as contractual; Oracle Compute-specific % not found.

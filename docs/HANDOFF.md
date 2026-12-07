@@ -695,6 +695,12 @@ The owner's screens showed a number on the hour and 0 on the half hour, no way t
 - `deploy/setup_timers.sh` puts both in place; `install.sh` and `update.sh` call it. `deploy/disk_alert_setup.md` (the note `disk_alert.py` always
   pointed to, which did not exist) says how to check, restore and name the group. Tests: `test_bt_backup_timers.py`.
 
+## Installed (2026-12-07): patch CB_RESCUE_EARLY_SHIFTS
+Patch sha256 `f52d618c9887d8fde816c21eb87ec01d73f0b5394d2dd61064593ec3b639f020` (from c54ae0e, made against the installed package `7f684958...`
+with `--after` BT, BU, BV, BW_BX, BY, BZ_CA and CA2) applied with `apply_patch.sh` at 23:16 server time: 37 files matched, SEALED, the website
+answered. It carries everything since the 2026-11-19 package (BY, BZ_CA and CA2 included). Backup of the replaced files:
+`/opt/scheduler/patch-backups/CB_RESCUE_EARLY_SHIFTS-20261207-231635`.
+
 ## Installed (2026-11-23): patch BW_BX_DAYSOFF_TEAMS
 Patch sha256 `c2ab138e5f4ff12d8c31ad4cc690d20674b9536b15e5cf04ac1e80904f158b0d` (from c9e1dad, `--after` BT, BU and BV) applied with `apply_patch.sh` at
 17:56 server time: 27 files matched, SEALED, the website answered. Backup of the replaced files: `/opt/scheduler/patch-backups/BW_BX_DAYSOFF_TEAMS-20261123-175642`.

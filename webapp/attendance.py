@@ -2116,7 +2116,7 @@ class DayBook:
         after[idx] = at
         return fit_words(rules, label, before, after, gaps)
 
-    def _rule_people(self, program: str, on: date, view: Dict[str, Any]):  # type: ignore[no-untyped-def]
+    def _rule_people(self, program: str, on: date, view: Dict[str, Any], offset: int = 0):  # type: ignore[no-untyped-def]
         """name -> (the break rules, the shift's label, the breaks the rules give it, the shift's date offset in minutes) for
         the people of a window's ``view`` who have breaks; None when the rules cannot be read."""
         from .break_plan import slots_for
@@ -2124,10 +2124,10 @@ class DayBook:
         try:
             weeks: Dict[date, Tuple[Dict[str, Any], Dict[str, Any]]] = {}
             for lane in view["lanes"]:
-                seg = next((s for s in lane["segments"] if s["offset"] == 0), None)
+                seg = next((s for s in lane["segments"] if s["offset"] == offset), None)  # Phase CB: offset -1, a shift that began before
                 if seg is None or not seg["breaks"]:
                     continue
-                day = seg.get("date") or on
+                day = seg.get("date") or (on if offset == 0 else on - timedelta(days=1))
                 if day not in weeks:
                     row, _ = self.version(program, day)
                     weeks[day] = (self._week(row), self.book.break_rules(row["id"])) if row else ({}, {})
@@ -2169,9 +2169,10 @@ class DayBook:
         people = self._rule_people(program, on, view)
         if people is None:
             return None
+        early = self._rule_people(program, on, view, offset=-1) or {}  # Phase CB: the shifts that began before the page's start
 
-        def defaults(name: str, idx: int, at: int) -> Tuple[int, int]:
-            found = people.get(name)
+        def defaults(name: str, idx: int, at: int, offset: int = 0) -> Tuple[int, int]:
+            found = (early if offset == -1 else people).get(name)
             if found is None or idx >= found[2]:
                 return (0, 0)
             rules, label, count, shift = found
@@ -2383,15 +2384,19 @@ class DayBook:
         step = view["interval"]
         lost = [(c["t"], c["pct"]) for c in lost_so_far(target["cells"], now, step)] if now is not None else []
         may = allowance(lost)
+        def dated(m: Dict[str, Any]) -> Dict[str, Any]:  # Phase CB: each move on its own shift (one that began before the start included)
+            d = m.pop("date", None) or (on if m.pop("offset", 0) == 0 else on - timedelta(days=1))
+            m.pop("offset", None)
+            moved = dict(m, **{k: m[k] + start for k in ("from", "to")}, date=d)
+            return dict(moved, day_to=in_own_day(moved["to"], d, on))
         if start:
             solving = rebase(view, start, page["views"])
             found = solve(solving, page["inputs"], target["target"], None if now is None else now - start, may,
-                          defaults=self.defaults_for(program, on, start, solving))
-            found["moves"] = self._dated(found["moves"], solving, on, start)
+                          defaults=self.defaults_for(program, on, start, solving), earlier=True)
         else:
             found = solve(view, page["inputs"], target["target"], now, may,
-                          defaults=self.defaults_for(program, on, 0, view))
-            found["moves"] = [dict(m, date=on, day_to=m["to"]) for m in found["moves"]]
+                          defaults=self.defaults_for(program, on, 0, view), earlier=True)
+        found["moves"] = [dated(m) for m in found["moves"]]
         out: Dict[str, Any] = {"before": self._figures(page), "after": self._figures(page), "lost": lost, "may": may,
                                "limit": LIMIT, "moves": [], "given_up": [], "rescued": [], "cushioned": [],
                                "said": [], "now": now,
@@ -2485,8 +2490,10 @@ class DayBook:
         page = self._window(program, on, start) if start else self.page(program, on)
         if page is None:
             raise ValueError(f"No schedule for {program} on {on:%d %b}.")
-        where = {(l["name"], b["idx"]): b["start"] for l in page["view"]["lanes"] for s in l["segments"]
-                 if s["offset"] == 0 for b in s["breaks"]}
+        # Phase CB: each break by its shift's date too: a shift that began before the page's start (offset -1) moves now, and one person
+        # can have two shifts on the page with the same break numbers
+        where = {(l["name"], b["idx"], s.get("date") or (on if s["offset"] == 0 else on - timedelta(days=1))): b["start"]
+                 for l in page["view"]["lanes"] for s in l["segments"] if s["offset"] in (0, -1) for b in s["breaks"]}
         dated = []  # (name, idx, minute from on's midnight, date, minute of that date)
         for name, idx, minute, *when in moves:
             d = when[0] if when else on
@@ -2494,15 +2501,15 @@ class DayBook:
         first = {move[0]: i for i, move in reversed(list(enumerate(dated)))}
 
         def order(move):
-            name, idx, at = move[:3]
-            later = at > where.get((name, idx), at)
+            name, idx, at, d = move[:4]
+            later = at > where.get((name, idx, d), at)
             return first[name], later, -idx if later else idx
 
         done = 0
         with self.action(program, on, user_id, bulk=True) as act:
             try:
                 for name, idx, at, d, minute in sorted(dated, key=order):
-                    was = where.get((name, idx))
+                    was = where.get((name, idx, d))
                     if now is not None and was is not None and was <= now:
                         raise ValueError(f"{name}'s break at {hm(was)} has started since the preview: open Rescue "
                                          "the day again.")

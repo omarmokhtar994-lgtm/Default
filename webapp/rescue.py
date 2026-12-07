@@ -63,7 +63,8 @@ def allowance(lost: List[Dict[str, Any]]) -> int:
 
 def solve(view: Dict[str, Any], inputs: Dict[str, Any], target: float, now: Optional[int], may_give_up: int,
           seconds: float = SECONDS,
-          defaults: Optional[Callable[[str, int, int], Tuple[int, int]]] = None, lift_worst: bool = False) -> Dict[str, Any]:
+          defaults: Optional[Callable[..., Tuple[int, int]]] = None, lift_worst: bool = False,
+          earlier: bool = False) -> Dict[str, Any]:
     """Moves {name, idx, kind, minutes, from, to}, the intervals given up (their minutes), and a status: "rescued",
     "no gain" (nothing more reaches the target within the rules) or "not solved" (no answer in the time); with the
     solver's status in ``solver`` (OPTIMAL proves it the best; FEASIBLE is the best found in the time). ``now`` is
@@ -99,13 +100,20 @@ def solve(view: Dict[str, Any], inputs: Dict[str, Any], target: float, now: Opti
     def cover(seg: Dict[str, Any], s: int, minutes: int) -> List[int]:
         return [t // STEP for t in range(max(s, 0), min(s + minutes, 1440), STEP) if free(seg, t)]
 
+    # Phase CB (owner, 2026-12-07: Rescue proposed nothing on a day starting at 12:00): a shift that began before the page's start (offset -1:
+    # last night's on a day from midnight, the morning's on an operating day from 12:00) still has breaks ahead, and they move too; one before
+    # the start stays where it is. A second shift that starts in the window (offset 1) is still not moved.
+    # ``earlier`` (Rescue the day) turns this on; Fix rest of the day's exact search keeps its own day's shifts only, as before.
+    offsets = (0, -1) if earlier else (0,)
     people = [(lane, seg) for lane in view["lanes"] for seg in lane["segments"]
-              if seg["offset"] == 0 and seg["status"] not in ABSENT]
+              if seg["offset"] in offsets and seg["status"] not in ABSENT]
     moving = []  # (lane, seg, break, positions)
     for lane, seg in people:
         for b in seg["breaks"]:
             if now is not None and b["start"] <= now:
                 continue  # started
+            if seg["offset"] == -1 and b["start"] < 0:
+                continue  # before the page's start: another day's
             lo, hi = max(seg["start"], first), seg["end"] - b["minutes"]
             places = [s for s in range(lo + (-lo) % STEP, hi + 1, STEP)
                       if all(free(seg, t) for t in range(s, s + b["minutes"], STEP))]
@@ -320,7 +328,7 @@ def solve(view: Dict[str, Any], inputs: Dict[str, Any], target: float, now: Opti
         for j, (lane, seg, b, places) in enumerate(moving):
             worst_shape = worst_rule = 0
             for s, v in x[j].items():
-                far, outside = defaults(lane["name"], b["idx"], s)
+                far, outside = defaults(lane["name"], b["idx"], s, seg["offset"]) if earlier else defaults(lane["name"], b["idx"], s)
                 if far:
                     shape_terms.append((-(-far // STEP), v))
                     worst_shape = max(worst_shape, -(-far // STEP))
@@ -365,7 +373,8 @@ def solve(view: Dict[str, Any], inputs: Dict[str, Any], target: float, now: Opti
         to[j] = next(s for s, v in x[j].items() if solver.Value(v))
         if to[j] != b["start"]:
             out["moves"].append({"name": lane["name"], "idx": b["idx"], "kind": b["kind"], "minutes": b["minutes"],
-                                 "from": b["start"], "to": to[j]})
+                                 "from": b["start"], "to": to[j],
+                                 **({"offset": seg["offset"], "date": seg.get("date")} if earlier else {})})
     # what the kept answer does, counted from the starts themselves (not from the stage flags)
     final = list(base)
     for j, (lane, seg, b, places) in enumerate(moving):

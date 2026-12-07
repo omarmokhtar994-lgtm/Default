@@ -612,6 +612,15 @@ The owner's screens showed a number on the hour and 0 on the half hour, no way t
 - Lesson: test runs leave an app folder in `/tmp` each (`tmpXXXXXXXX` with `scheduler.db`); 48,000 of them filled the disk and every test failed
   with "database or disk is full". Run tests with `TMPDIR` set to a folder you delete afterwards.
 
+## Phase CB (owner, 2026-12-07): Rescue the day proposed nothing on an operating day from 12:00
+- Root cause: `rescue.solve` moved only offset-0 shifts; on a page from the operating day's start (`rebase`, Phase AK) every shift that began before the
+  start is offset -1, so no break of the morning's people could move (last night's shifts on a page from midnight likewise). `solve(earlier=True)`, used
+  by Rescue only, moves their breaks at or after the page's start; moves carry their shift's date (`rescue_plan.dated`); `defaults_for` reads the rules
+  of that shift (`_rule_people(offset=-1)`); `apply_rescue` keys breaks by (name, idx, date). Fix rest of the day's exact search is unchanged.
+- Measured in `evidence/phase_cb/RESCUE_WINDOW.md`: never worse, better in 6 of 9 made-up days. Tests: `test_cb_rescue_window.py`.
+- Same limit, not changed (owner not asked): Fix rest of the day's breaks, Replan the day's breaks and Change several breaks still leave shifts that
+  began before the page's start alone.
+
 ## Phase CA (owner, 2026-11-23): "Not checked" until the RTA marks attendance
 - "associates by default on present which maybe missed by the RTA ... can we name the default like present default and they change it to present
   manually?" A shift with no attendance record has `marked: False` in the day view (`day.py`, the lane segment). The Timeline's and the person dialog's

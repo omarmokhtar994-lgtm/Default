@@ -47,3 +47,11 @@ seed.
 **Score.** WAPE of the intervals after `t` against the true expected counts.
 **Rule.** Build the update into the website only if, on both seed sets, `U` is lower than no update at all three times on every surprise history,
 and no more than 0.5 points higher on any control. Otherwise it is not built.
+
+## R1b: smoothing only where volume is low (pre-registered 2026-12-08, after R1's result and before R1b's run)
+R1 found `S3` better at low volume and worse at high volume. Koole & Li (2023) put the noise floor of an interval at about √(2/(πλ)) for λ contacts,
+so smoothing should only pay where λ is small.
+**Candidate `G`.** For each weekday, `S3` when that weekday's mean contacts per open interval per chosen week is below 100, else `P`.
+**Histories and score.** R1's seven, R1's score.
+**Seeds.** Fresh: 201 to 205 and 301 to 305 (no earlier run used them).
+**Rule.** R1's: lower than `P` on at least 5 of the 7 histories and never more than 0.5 points higher on any, on both seed sets. Otherwise `P` stays.

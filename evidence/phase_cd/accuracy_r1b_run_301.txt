@@ -1,0 +1,9 @@
+Seeds 301 to 305. R1b: WAPE % (given the true week total)
+           1,500  P  12.57  G   8.58
+           7,000  P   5.63  G   4.15
+          35,000  P   2.42  G   2.42
+         200,000  P   1.02  G   1.02
+     drift 7,000  P   5.88  G   4.93
+  step and spike  P   5.83  G   5.04
+       15-minute  P   7.94  G   4.94
+  G lower than P on 5 of 7; largest excess +0.00

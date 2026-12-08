@@ -2608,6 +2608,7 @@ BW_SCREENS = REPO / "evidence" / "phase_bw" / "screens"
 BX_SCREENS = REPO / "evidence" / "phase_bx" / "screens"
 BY_SCREENS = REPO / "evidence" / "phase_by" / "screens"
 CA_SCREENS = REPO / "evidence" / "phase_ca" / "screens"
+CC_SCREENS = REPO / "evidence" / "phase_cc" / "screens"
 
 
 class ThePhaseAAInTheBrowser(unittest.TestCase):
@@ -2825,6 +2826,26 @@ class ThePhaseAAInTheBrowser(unittest.TestCase):
         with self.store._db() as db:
             db.execute("delete from attendance where program = ? and associate = ?", (self.key, name))
         self.assertEqual(errors, [])
+
+    def test_phase_cc_headcount(self):
+        # Phase CC (owner, 2026-12-08: "track HC changes WoW and to be captured", "fancy easy use and tracking things accurately with emp id")
+        CC_SCREENS.mkdir(parents=True, exist_ok=True)
+        for width, name in ((1440, "desktop"), (390, "phone")):
+            page = self.page(width=width, height=1000)
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            self.sign_in(page)
+            self.go(page, f"/headcount?program={self.q}", errors)
+            expect(page.get_by_role("heading", name="Headcount", exact=True)).to_be_visible()
+            expect(page.locator('nav[aria-label="Main"] a[href^="/headcount"]')).to_have_attribute("aria-current", "page")  # folded away on a phone
+            expect(page.locator(".hc-chart .hc-bar").first).to_be_visible()
+            self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth - window.innerWidth"), 1, name)
+            page.screenshot(path=str(CC_SCREENS / f"headcount_{name}.png"), full_page=True)
+            page.get_by_label("Find a name or Emp ID").fill("Associate 001")
+            page.get_by_role("button", name="Find").click()
+            page.wait_for_load_state("load")
+            expect(page.get_by_role("link", name="Show everyone")).to_be_visible()
+            self.assertEqual(errors, [])
 
     def test_phase_aa_screens(self):
         page = self.page(width=1440, height=900)

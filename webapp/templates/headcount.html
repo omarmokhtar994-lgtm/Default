@@ -19,9 +19,10 @@
 {% set top = (rows|rejectattr('missing')|map(attribute='hc')|max) or 1 %}
 <section class="panel" aria-labelledby="hc-chart-h">
   <h2 id="hc-chart-h">Headcount by week</h2>
-  <svg class="hc-chart" viewBox="0 0 {{ rows|length * 40 }} 140" preserveAspectRatio="none" role="img" aria-label="Headcount by week: {% for r in rows %}{{ r.week.strftime('%d %b') }} {{ 'no schedule' if r.missing else r.hc }}{{ ', ' if not loop.last }}{% endfor %}">
-    {% for r in rows %}{% set x = loop.index0 * 40 %}{% if r.missing %}<rect class="hc-gap" x="{{ x + 8 }}" y="118" width="24" height="2"/>{% else %}{% set h = (110 * r.hc / top)|round(1) %}<rect class="hc-bar{% if r.net and r.net < 0 %} down{% elif r.net and r.net > 0 %} up{% endif %}" x="{{ x + 8 }}" y="{{ 120 - h }}" width="24" height="{{ h }}"><title>{{ r.week.strftime('%d %b %Y') }}: {{ r.hc }}{% if r.net is not none %} ({{ signed(r.net) }}){% endif %}</title></rect><text class="hc-n" x="{{ x + 20 }}" y="{{ 116 - h }}">{{ r.hc }}</text>{% endif %}<text class="hc-wk" x="{{ x + 20 }}" y="134">{{ r.week.strftime('%d/%m') }}</text>{% endfor %}
-  </svg>
+  {% set every = 1 if rows|length <= 13 else 2 if rows|length <= 26 else 4 %}
+  <ol class="hc-chart{% if rows|length > 26 %} many{% endif %}" aria-label="Headcount by week">
+    {% for r in rows %}<li class="hc-col">{% if r.missing %}<span class="hc-num dim">–</span><span class="hc-bar gap h0"></span>{% else %}<span class="hc-num">{{ r.hc }}</span><span class="hc-bar h{{ ((20 * r.hc / top)|round|int) * 5 }}{% if r.net and r.net < 0 %} down{% elif r.net and r.net > 0 %} up{% endif %}" title="{{ r.week.strftime('%d %b %Y') }}: {{ r.hc }}{% if r.net is not none %} ({{ signed(r.net) }}){% endif %}"></span>{% endif %}<span class="hc-wk{% if loop.index0 % every %} quiet{% endif %}">{{ r.week.strftime('%d %b') }}</span><span class="sr-only">{{ 'no schedule' if r.missing else r.hc ~ ' people' }}{% if not r.missing and r.net is not none %}, {{ signed(r.net) }} on the week before{% endif %}</span></li>{% endfor %}
+  </ol>
   <p class="legend2"><span><i class="k hc-k up"></i>Up on the week before</span><span><i class="k hc-k down"></i>Down</span><span><i class="k hc-k"></i>No change</span></p>
 </section>
 <section class="panel" aria-labelledby="hc-weeks-h">

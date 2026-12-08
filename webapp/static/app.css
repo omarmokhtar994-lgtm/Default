@@ -1982,13 +1982,41 @@ td > input[type="checkbox"]:only-child, td > input[type="radio"]:only-child { wi
 
 /* Phase CC: the Headcount page */
 .phead .hc-acts { margin: 0; align-self: center; }
-.hc-chart { display: block; width: 100%; height: 160px; }
-.hc-bar { fill: var(--done); }
-.hc-bar.up { fill: var(--covered); }
-.hc-bar.down { fill: var(--short); }
-.hc-gap { fill: var(--rail); }
-.hc-n, .hc-wk { fill: var(--dim); font-size: 9px; text-anchor: middle; }
-.hc-n { fill: var(--paper); font-weight: 700; }
+.hc-chart { list-style: none; margin: 8px 0 4px; padding: 0; display: flex; align-items: flex-end; gap: 6px; height: 190px; overflow-x: auto; }
+.hc-col { flex: 0 0 52px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; }
+.hc-chart.many .hc-col { flex-basis: 30px; }
+.hc-bar { display: block; width: 70%; min-height: 2px; border-radius: 4px 4px 0 0; background: var(--done); }
+.hc-bar.up { background: var(--covered); }
+.hc-bar.down { background: var(--short); }
+.hc-bar.gap { background: var(--rail); }
+.hc-num { font-weight: 700; font-size: 0.8125rem; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+.hc-chart.many .hc-num { font-size: 0.6875rem; }
+.hc-wk { margin-top: 6px; font-size: 0.6875rem; color: var(--dim); white-space: nowrap; }
+.hc-wk.quiet { visibility: hidden; }
+.hc-t, .hc-mix .adh-t { width: 100%; }
+.hc-t th, .hc-t td, .hc-mix th, .hc-mix td { padding: 8px 14px; text-align: left; }
+.hc-t td.n, .hc-mix td.n, .hc-t th.n, .hc-mix th.n { text-align: right; font-variant-numeric: tabular-nums; }
+.hc-bar.h0 { height: 0%; }
+.hc-bar.h5 { height: 5%; }
+.hc-bar.h10 { height: 10%; }
+.hc-bar.h15 { height: 15%; }
+.hc-bar.h20 { height: 20%; }
+.hc-bar.h25 { height: 25%; }
+.hc-bar.h30 { height: 30%; }
+.hc-bar.h35 { height: 35%; }
+.hc-bar.h40 { height: 40%; }
+.hc-bar.h45 { height: 45%; }
+.hc-bar.h50 { height: 50%; }
+.hc-bar.h55 { height: 55%; }
+.hc-bar.h60 { height: 60%; }
+.hc-bar.h65 { height: 65%; }
+.hc-bar.h70 { height: 70%; }
+.hc-bar.h75 { height: 75%; }
+.hc-bar.h80 { height: 80%; }
+.hc-bar.h85 { height: 85%; }
+.hc-bar.h90 { height: 90%; }
+.hc-bar.h95 { height: 95%; }
+.hc-bar.h100 { height: 100%; }
 i.hc-k { background: var(--done); } i.hc-k.up { background: var(--covered); } i.hc-k.down { background: var(--short); }
 .hc-list { list-style: none; margin: 0 0 18px; padding: 0; }
 .hc-move { display: grid; grid-template-columns: 6.5rem minmax(12rem, 1fr) auto; gap: 8px 14px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--rail); }

@@ -319,6 +319,8 @@ def create_app(config: Dict[str, Any]) -> Flask:
         # Phase AO: leave approved while a week had no schedule is applied once that week's schedule is kept
         queue.on_kept = lambda run_id: app.extensions["leave"].apply_waiting(app.extensions["store"].get_run(run_id))
         app.extensions["swaps"] = SwapBook(app.extensions["store"], app.extensions["days"])
+        from .headcount import HeadcountBook
+        app.extensions["headcount"] = HeadcountBook(app.extensions["store"], app.extensions["days"])  # Phase CC
         app.extensions["days"].measure_of = lambda unit: ProgramBook(app.extensions["store"]).day_measure(unit)  # Phase AU
         from .volumes import VolumeBook  # Phase BI (owner, 2026-11-03): volumes, forecast, Erlang and OTF
         _volume_steps: Dict[str, Tuple[float, int]] = {}

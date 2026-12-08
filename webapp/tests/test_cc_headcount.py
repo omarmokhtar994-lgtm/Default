@@ -82,3 +82,78 @@ class TheCounting(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+import io  # noqa: E402
+from openpyxl import load_workbook  # noqa: E402
+
+from webapp.tests.test_overtime_side import _Overtime  # noqa: E402
+from webapp.tests.test_ready import make_ready  # noqa: E402
+from webapp.tests.test_runs import token, wait  # noqa: E402
+
+FIRST, SECOND = date(2026, 10, 11), date(2026, 10, 18)
+
+
+class _TwoWeeks(_Overtime):
+    """The made-up week of 11 Oct, and the next week uploaded with two people taken off the roster."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        path = make_ready(cls.dir / "next.xlsx")
+        wb = load_workbook(path)
+        ws = wb["Schedule"]
+        head = next(r for r in range(1, 10) if "sun" in [str(c.value or "").strip().lower() for c in ws[r]])
+        col = {str(c.value or "").strip().lower(): c.column for c in ws[head] if c.value}["sf name"]
+        names = [ws.cell(r, col).value for r in range(head + 1, ws.max_row + 1) if ws.cell(r, col).value]
+        cls.gone = sorted(names[-2:])
+        for r in range(head + 1, ws.max_row + 1):
+            if ws.cell(r, col).value in cls.gone:
+                for c in range(1, ws.max_column + 1):
+                    ws.cell(r, c).value = None
+        wb.save(path)
+        cls.client.post("/runs", data={"csrf_token": token(cls.client), "kind": "ready", "mode": "QUICK", "program": cls.key,
+                                       "week_start": SECOND.isoformat(), "workbook": (io.BytesIO(path.read_bytes()), "next.xlsx")},
+                        content_type="multipart/form-data")
+        wait(cls.store, cls.store.list_runs()[0]["id"], statuses=("DONE", "REJECTED", "FAILED"))
+        cls.book = cls.app.extensions["headcount"]
+
+    def tearDown(self):
+        with self.store._db() as db:
+            db.execute("delete from hc_moves")
+
+
+class TheBook(_TwoWeeks):
+    def test_the_weeks_come_from_the_schedules_in_use(self):
+        got = self.book.weeks(self.key)
+        rows = got["rows"]
+        self.assertEqual([r["week"] for r in rows], [FIRST, SECOND])
+        self.assertEqual(rows[1]["left"], self.gone)
+        self.assertEqual(rows[1]["joined"], [])
+        self.assertEqual(rows[1]["hc"], rows[0]["hc"] - 2)
+        self.assertEqual(rows[1]["net"], -2)
+
+    def test_a_reason_is_kept_for_a_leaver_and_shown_with_the_week(self):
+        self.book.set_reason(self.key, SECOND, self.gone[0], "left", "Resigned", "Moved abroad", 1)
+        row = self.book.weeks(self.key)["rows"][1]
+        self.assertEqual(row["reasons"][("left", self.gone[0])]["reason"], "Resigned")
+        self.assertEqual(row["reasons"][("left", self.gone[0])]["note"], "Moved abroad")
+        self.book.set_reason(self.key, SECOND, self.gone[0], "left", "Transfer out", "", 1)   # changed, not doubled
+        row = self.book.weeks(self.key)["rows"][1]
+        self.assertEqual([k for k in row["reasons"]], [("left", self.gone[0])])
+        self.assertEqual(row["reasons"][("left", self.gone[0])]["reason"], "Transfer out")
+
+    def test_a_reason_for_someone_who_did_not_join_or_leave_is_refused(self):
+        stayed = next(n for n in self.book.weeks(self.key)["rows"][1]["names"])
+        for name, kind, reason, note, words in ((stayed, "left", "Resigned", "", "did not leave"), (self.gone[0], "left", "Bored", "", "Pick a reason"),
+                                                (self.gone[0], "joined", "New hire", "", "did not join"),
+                                                (self.gone[0], "left", "Resigned", "x" * 201, "200 characters")):
+            with self.assertRaisesRegex(ValueError, words):
+                self.book.set_reason(self.key, SECOND, name, kind, reason, note, 1)
+
+    def test_the_team_manager_of_each_person_is_the_schedules_tl(self):
+        row = self.book.weeks(self.key)["rows"][1]
+        self.assertEqual(row["by_tm"], {"Team Lead 001": row["hc"]})
+
+    def test_too_few_weeks_give_no_monthly_attrition(self):
+        self.assertIsNone(self.book.weeks(self.key)["monthly"])

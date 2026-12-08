@@ -4,7 +4,7 @@ schedule in use. Headcount is everyone on the week's roster; working is everyone
 all leave (still headcount, never a leaver). Joined and left compare names with the last earlier week that had a schedule. Pure: weeks in, rows out."""
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .versions import shift_span
@@ -68,3 +68,48 @@ def monthly_attrition(table: Sequence[Dict[str, Any]], last: int = 12) -> Option
     weeks = sum((r["week"] - r["compared_with"]).days / 7 for r in compared)
     mean_hc = sum(r["prev_hc"] for r in compared) / len(compared)
     return round(sum(len(r["left"]) for r in compared) / mean_hc * WEEKS_A_MONTH / weeks * 100, 1)
+
+
+class HeadcountBook:
+    """The week-by-week page's figures for one program (LOB): each week's schedule in use (as the RTA reads it, ``DayBook.version``), the team
+    manager of each person (``DayBook.team_of``: account, team managers sheet, then the Schedule tab's TL column) and the reasons people captured."""
+
+    def __init__(self, store, days) -> None:  # type: ignore[no-untyped-def]
+        self.store, self.days = store, days
+
+    def _week_of(self, program: str, start: date) -> Optional[Dict[str, Any]]:
+        row, _ = self.days.version(program, start)
+        return self.days._week(row) if row is not None else None
+
+    def weeks(self, program: str, last: int = 12) -> Dict[str, Any]:
+        starts = sorted({date.fromisoformat(v["week_start"]) for v in self.store.list_schedules(program=program) if v.get("week_start")})
+        if not starts:
+            return {"rows": [], "monthly": None}
+        first = max(starts[0], starts[-1] - timedelta(weeks=last - 1))
+        span = [first + timedelta(weeks=i) for i in range((starts[-1] - first).days // 7 + 1)]
+        table = rows([(w, self._week_of(program, w)) for w in span])
+        kept = {(m["week_start"], m["kind"], m["associate"]): m for m in self.store.list_hc_moves(program)}
+        for r in table:
+            if r["missing"]:
+                continue
+            team = self.days.team_of(program, r["week"])
+            r["tm"] = {n: (team.get(n) or {}).get("name", "") for n in r["names"]}
+            r["by_tm"] = _count({n: {"tm": r["tm"][n]} for n in r["names"]}, "tm")
+            r["reasons"] = {(kind, n): kept[(r["week"].isoformat(), kind, n)] for kind in ("joined", "left") for n in r[kind]
+                            if (r["week"].isoformat(), kind, n) in kept}
+        return {"rows": table, "monthly": monthly_attrition(table)}
+
+    def set_reason(self, program: str, week_start: date, name: str, kind: str, reason: str, note: str, user_id: int) -> None:
+        """Keep why ``name`` joined or left (``kind``) in the week starting ``week_start``; ValueError in words otherwise."""
+        if kind not in REASONS:
+            raise ValueError("Say whether they joined or left.")
+        if reason not in REASONS[kind]:
+            raise ValueError(f"Pick a reason: {', '.join(REASONS[kind])}.")
+        note = " ".join((note or "").split())
+        if len(note) > 200:
+            raise ValueError("Keep the note to 200 characters.")
+        row = next((r for r in self.weeks(program, last=520)["rows"] if r["week"] == week_start and not r["missing"]), None)
+        if row is None or name not in row[kind]:
+            raise ValueError(f"{name} {'did not join' if kind == 'joined' else 'did not leave'} in the week of {week_start:%d %b %Y}.")
+        self.store.set_hc_move(program=program, week_start=week_start.isoformat(), associate=name, kind=kind, reason=reason, note=note,
+                               user_id=user_id)

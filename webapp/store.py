@@ -423,6 +423,17 @@ create table if not exists notify_items (
     post_id integer
 );
 create index if not exists notify_items_unit on notify_items (unit, shift_date, status);
+create table if not exists hc_moves (
+    program text not null,
+    week_start text not null,
+    associate text not null,
+    kind text not null,
+    reason text not null,
+    note text not null default '',
+    user_id integer,
+    at real not null,
+    primary key (program, week_start, associate, kind)
+);
 create table if not exists notify_posts (
     id integer primary key autoincrement,
     unit text not null,
@@ -472,7 +483,8 @@ _WRITE = re.compile(r"\s*(?:insert\s+(?:or\s+\w+\s+)?into|update(?:\s+or\s+\w+)?
 QUIET_TABLES = frozenset({"users", "events", "notify_items", "notify_posts", "notify_settings", "change_requests",
                           "swap_requests", "leave_requests", "day_actions", "runs", "incidents", "app_settings",
                           "role_permissions", "leave_balances", "revoked_sessions",
-                          "volume_actuals", "volume_forecasts", "volume_settings", "volume_drivers"})  # Phase BI: no day is built from volumes
+                          "volume_actuals", "volume_forecasts", "volume_settings", "volume_drivers",
+                          "hc_moves"})  # Phase BI: no day is built from volumes
 _GENERATION_LOCK = threading.Lock()
 
 
@@ -1633,6 +1645,18 @@ class Store:
     def session_revoked(self, user_id: int, at: float) -> bool:
         with self._db() as db:
             return db.execute("select 1 from revoked_sessions where user_id = ? and at = ?", (user_id, at)).fetchone() is not None
+
+    def set_hc_move(self, **fields: Any) -> None:
+        """Phase CC: the reason a person joined or left a program's roster in a week (one per person, week and kind)."""
+        fields.setdefault("at", time.time())
+        names = ", ".join(fields)
+        marks = ", ".join("?" for _ in fields)
+        with self._db() as db:
+            db.execute(f"insert or replace into hc_moves ({names}) values ({marks})", tuple(fields.values()))
+
+    def list_hc_moves(self, program: str) -> List[Dict[str, Any]]:
+        with self._db() as db:
+            return [dict(r) for r in db.execute("select * from hc_moves where program = ? order by week_start, associate", (program,))]
 
     def get_app_setting(self, key: str, default: str = "") -> str:
         """Phase AV: a site-wide setting an admin keeps (text)."""

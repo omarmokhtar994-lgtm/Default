@@ -612,6 +612,15 @@ The owner's screens showed a number on the hour and 0 on the half hour, no way t
 - Lesson: test runs leave an app folder in `/tmp` each (`tmpXXXXXXXX` with `scheduler.db`); 48,000 of them filled the disk and every test failed
   with "database or disk is full". Run tests with `TMPDIR` set to a folder you delete afterwards.
 
+## Phase CC (owner, 2026-12-08): headcount week over week
+- "Something to track HC changes WoW and to be captured also"; then "fancy easy use and tracking things accurately with emp id or names". Plan:
+  `docs/superpowers/plans/2026-12-08-phase-cc-headcount-week-over-week.md`; how-to: `docs/howto/HEADCOUNT.md`.
+- `webapp/headcount.py`: `roster` (Emp ID, language, TL, working/leave/off), `compare` (Emp ID first, then folded name; same Emp ID under a new name is
+  `renamed`), `rows` (a missing week compares across the gap), `monthly_attrition` (spanned weeks), `HeadcountBook` (weeks from `DayBook.version`, team
+  manager from `team_of`, reasons in `hc_moves`, a QUIET table). Routes `headcount_page`, `headcount_reason`, `headcount_xlsx` (`schedules_view`,
+  `schedules_change`); menu link under Plan; route map regenerated; the Capacity tab shows the measured rate as a hint only.
+- Tests: `test_cc_headcount.py`, `ThePhaseAAInTheBrowser.test_phase_cc_headcount` (screens `evidence/phase_cc/screens/`).
+
 ## Phase CB (owner, 2026-12-07): Rescue the day proposed nothing on an operating day from 12:00
 - Root cause: `rescue.solve` moved only offset-0 shifts; on a page from the operating day's start (`rebase`, Phase AK) every shift that began before the
   start is offset -1, so no break of the morning's people could move (last night's shifts on a page from midnight likewise). `solve(earlier=True)`, used

@@ -398,7 +398,7 @@
       <label>Nesting, weeks <input type="text" inputmode="numeric" name="nesting_weeks" value="{{ f.nesting_weeks if f.nesting_weeks is not none else '' }}" placeholder="{{ cap_defaults.nesting_weeks }}" autocomplete="off"{{ ro }}></label>
       <label>Output while nesting, % <input type="text" inputmode="decimal" name="nesting_output" value="{{ '%g' % f.nesting_output if f.nesting_output is number else (f.nesting_output or '') }}" placeholder="{{ '%g' % cap_defaults.nesting_output }}" autocomplete="off"{{ ro }}></label>
     </div>
-    <p class="dim" id="cap-hc">Type the people you have now on {{ channel|lower }}, as full-time equivalents. {{ roster_count }} {{ 'person is' if roster_count == 1 else 'people are' }} on the newest schedule of this program (all channels); that number is only a hint and is never used for you.</p>
+    <p class="dim" id="cap-hc">Type the people you have now on {{ channel|lower }}, as full-time equivalents. {{ roster_count }} {{ 'person is' if roster_count == 1 else 'people are' }} on the newest schedule of this program (all channels); that number is only a hint and is never used for you.{% if measured_attrition is defined and measured_attrition is not none %} Measured on the Headcount page: {{ '%.1f' % measured_attrition }}% a month left over the last 12 weeks, also only a hint (<a href="{{ url_for('headcount_page', program=key) }}">Headcount</a>).{% endif %}</p>
     <h3 class="sub">Classes</h3>
     <p class="dim">A class starts on a Sunday. It counts for nothing while in training, for the output above while nesting, and in full after. A class started up to 26 weeks ago still counts.</p>
     {% set classes = f.classes or [] %}

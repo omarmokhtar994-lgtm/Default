@@ -234,3 +234,30 @@ class ThePage(_TwoWeeks):
         self.store.add_user("plan_x", "Associate 90", "Made-up-pass-123", must_change=False)
         other = sign_in(self.app, "plan_x", "Made-up-pass-123")
         self.assertEqual(other.get("/headcount", query_string={"program": self.key}).status_code, 403)
+
+
+from unittest import mock  # noqa: E402
+
+
+class TheCapacityHint(_TwoWeeks):
+    def capacity(self):
+        reply = self.client.get("/volumes", query_string={"program": self.key, "tab": "capacity", "channel": "Phone"})
+        self.assertEqual(reply.status_code, 200)
+        return _html.unescape(reply.get_data(as_text=True))
+
+    def test_the_measured_rate_is_a_hint_beside_the_box_and_never_typed_in(self):
+        real = self.book.weeks(self.key)
+        with mock.patch.object(self.book, "weeks", return_value={**real, "monthly": 3.2}):
+            page = self.capacity()
+        self.assertIn("Measured on the Headcount page: 3.2% a month", page)
+        box = re_search(r'<input[^>]*name="attrition"[^>]*>', page)
+        self.assertIn('value=""', box)                                   # nothing filled in for the planner
+
+    def test_without_a_measured_rate_there_is_no_hint(self):
+        self.assertNotIn("Measured on the Headcount page", self.capacity())
+
+
+def re_search(pattern, text):
+    import re
+    found = re.search(pattern, text)
+    return found.group(0) if found else ""

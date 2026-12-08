@@ -359,7 +359,9 @@ def register(app, ctx) -> None:
                                                                     ("Available", charts.BLUE, [r["available"] for r in rows])],
                                      y_max=charts.nice(max(max(r["needed_high"], r["available"]) for r in rows) * 1.05), unit="", y_min=0,
                                      label="People needed and available by week")
-            ctxt.update(cap=cap, cap_form=form, roster_count=roster, months_text=months_text, cap_chart=chart, cap_defaults=capacity_mod.DEFAULTS)
+            measured = app.extensions["headcount"].weeks(key)["monthly"] if "headcount" in app.extensions else None  # Phase CC: a hint only
+            ctxt.update(cap=cap, cap_form=form, roster_count=roster, months_text=months_text, cap_chart=chart, cap_defaults=capacity_mod.DEFAULTS,
+                        measured_attrition=measured)
         elif tab == "settings":
             ctxt.update(settings=vb.settings(key), labels=LABELS, defaults=DEFAULTS, hours_view=_hours_view(vb.open_hours(key)), sites_doc=vb.sites(key), site_gaps=_site_gaps(vb.sites(key)))
         return render_template("volumes.html", **ctxt)

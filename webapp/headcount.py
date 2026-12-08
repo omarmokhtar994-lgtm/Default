@@ -1,0 +1,70 @@
+# © 2026 Omar Mokhtar. All rights reserved.
+"""Phase CC (owner, 2026-12-08: "Something to track HC changes WoW and to be captured also"): headcount week over week, counted from each week's
+schedule in use. Headcount is everyone on the week's roster; working is everyone with a shift that week; on leave is everyone whose working days are
+all leave (still headcount, never a leaver). Joined and left compare names with the last earlier week that had a schedule. Pure: weeks in, rows out."""
+from __future__ import annotations
+
+from datetime import date
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+from .versions import shift_span
+
+WEEKS_A_MONTH = 4.345
+REASONS = {"joined": ("New hire", "Transfer in", "Return", "Other"),
+           "left": ("Resigned", "Terminated", "Transfer out", "Long leave", "Other")}
+
+
+def roster(week: Dict[str, Any]) -> Dict[str, Dict[str, str]]:
+    """Name -> language, team lead (the Schedule tab's TL column) and the week's state: working, leave or off."""
+    out: Dict[str, Dict[str, str]] = {}
+    for a in week.get("associates", []):
+        cells = [str(c or "").strip() for c in a.get("days", [])]
+        state = ("working" if any(shift_span(c) for c in cells) else
+                 "leave" if any(c.casefold().startswith("leave") for c in cells) else "off")
+        out[a["name"]] = {"language": a.get("language", "") or "", "tl": " ".join((a.get("tl") or "").split()), "state": state}
+    return out
+
+
+def compare(prev: Dict[str, Any], cur: Dict[str, Any]) -> Dict[str, List[str]]:
+    return {"joined": sorted(set(cur) - set(prev)), "left": sorted(set(prev) - set(cur))}
+
+
+def _count(names: Dict[str, Dict[str, str]], key: str) -> Dict[str, int]:
+    out: Dict[str, int] = {}
+    for info in names.values():
+        label = info[key] or "Not given"
+        out[label] = out.get(label, 0) + 1
+    return dict(sorted(out.items()))
+
+
+def rows(weeks: Sequence[Tuple[date, Optional[Dict[str, Any]]]]) -> List[Dict[str, Any]]:
+    """One row a week, oldest first. A week with no schedule is ``{"week", "missing": True}``; the next week compares with the last one that had one."""
+    out: List[Dict[str, Any]] = []
+    last: Optional[Tuple[date, Dict[str, Dict[str, str]]]] = None
+    for when, week in sorted(weeks, key=lambda w: w[0]):
+        if week is None:
+            out.append({"week": when, "missing": True})
+            continue
+        names = roster(week)
+        row: Dict[str, Any] = {"week": when, "missing": False, "hc": len(names),
+                               "working": sum(1 for v in names.values() if v["state"] == "working"),
+                               "on_leave": sum(1 for v in names.values() if v["state"] == "leave"),
+                               "joined": [], "left": [], "net": None, "attrition": None, "compared_with": None, "prev_hc": None,
+                               "by_language": _count(names, "language"), "by_tl": _count(names, "tl"), "names": names}
+        if last is not None:
+            moved = compare(last[1], names)
+            row.update(moved, net=len(names) - len(last[1]), compared_with=last[0], prev_hc=len(last[1]),
+                       attrition=round(100 * len(moved["left"]) / len(last[1]), 1) if last[1] else None)
+        out.append(row)
+        last = (when, names)
+    return out
+
+
+def monthly_attrition(table: Sequence[Dict[str, Any]], last: int = 12) -> Optional[float]:
+    """Leavers over the average previous headcount, per 4.345 weeks, over the last ``last`` comparisons (the weeks they span); None under 2."""
+    compared = [r for r in table if not r["missing"] and r["compared_with"] is not None and r["prev_hc"]][-last:]
+    if len(compared) < 2:
+        return None
+    weeks = sum((r["week"] - r["compared_with"]).days / 7 for r in compared)
+    mean_hc = sum(r["prev_hc"] for r in compared) / len(compared)
+    return round(sum(len(r["left"]) for r in compared) / mean_hc * WEEKS_A_MONTH / weeks * 100, 1)

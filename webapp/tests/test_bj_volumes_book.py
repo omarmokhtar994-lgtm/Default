@@ -185,7 +185,9 @@ class TheDriversInTheSuggestion(unittest.TestCase):
 
     def test_with_nothing_set_nothing_is_added(self):
         s = self.vb.forecast(KEY, "Phone", SUN)["suggestion"]
-        self.assertEqual((s["steps"], s["final"], s["method"]), ([], s["base"], "trend"))
+        # Re-pinned 2026-12-08 (Phase CD, R3 met its pre-registered rule, evidence/phase_cd/RULES.md): the measured suggestion is now the equal-weight
+        # combination of the methods ("combined"), not the trend alone.
+        self.assertEqual((s["steps"], s["final"], s["method"]), ([], s["base"], "combined"))
 
     def test_a_promotion_raises_the_suggestion_by_the_share_of_the_days_it_covers(self):
         base = self.base()
@@ -251,19 +253,25 @@ class TheDriversInTheSuggestion(unittest.TestCase):
     def test_growth_for_a_channel_without_a_rate_falls_back_to_the_trend_and_says_so(self):
         self.vb.set_growth(KEY, {"Phone": 52}, "growth", 1)
         c = self.vb.forecast(KEY, "Chat", SUN)
-        self.assertEqual(c["suggestion"]["method"], "trend")
+        # Re-pinned 2026-12-08 (Phase CD, R3 met its pre-registered rule, evidence/phase_cd/RULES.md): the measured suggestion is now the equal-weight
+        # combination of the methods ("combined"), not the trend alone.
+        self.assertEqual(c["suggestion"]["method"], "combined")
         self.assertTrue(any("Chat" in n and "rate" in n for n in c["notes"]))
 
     def test_the_measured_method_ignores_a_typed_rate(self):
         self.vb.set_growth(KEY, {"Phone": 52}, "measured", 1)
-        self.assertEqual(self.vb.forecast(KEY, "Phone", SUN)["suggestion"]["method"], "trend")
+        # Re-pinned 2026-12-08 (Phase CD, R3 met its pre-registered rule, evidence/phase_cd/RULES.md): the measured suggestion is now the equal-weight
+        # combination of the methods ("combined"), not the trend alone.
+        self.assertEqual(self.vb.forecast(KEY, "Phone", SUN)["suggestion"]["method"], "combined")
 
     def test_last_year_is_a_second_suggestion_grown_by_the_rate(self):
         self.vb.set_growth(KEY, {"Phone": 8}, "measured", 1)
         self.vb.set_last_year(KEY, SUN, {"Phone": "12,000"}, 1)
         f = self.vb.forecast(KEY, "Phone", SUN)
         self.assertEqual(f["last_year"], {"week": "2025-11-09", "total": 12000, "grown": 12960, "yoy": 8.0})
-        self.assertEqual(f["suggestion"]["method"], "trend")                       # not used unless chosen
+        # Re-pinned 2026-12-08 (Phase CD, R3 met its pre-registered rule, evidence/phase_cd/RULES.md): the measured suggestion is now the equal-weight
+        # combination of the methods ("combined"), not the trend alone.
+        self.assertEqual(f["suggestion"]["method"], "combined")                       # not used unless chosen
         g = self.vb.forecast(KEY, "Phone", SUN, base="last_year")
         self.assertEqual((g["suggestion"]["method"], g["suggestion"]["base"], g["total"]), ("last_year", 12960, None))
 

@@ -13,9 +13,11 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from . import forecast as F
 
 Series = Sequence[Tuple[date, float]]
-METHODS = ("trend", "recent", "last_week", "seasonal", "blend")
+METHODS = ("trend", "recent", "last_week", "seasonal", "blend", "combined")
 WORDS = {"trend": "the trend of the last weeks", "recent": "the last four weeks, the newest counting most", "last_week": "last week",
-         "seasonal": "the same week last year, grown by this year's level", "blend": "the middle of the other methods"}
+         "seasonal": "the same week last year, grown by this year's level", "blend": "the middle of the other methods",
+         "combined": "the average of trend, recent weeks, last week and (with a year of history) the same week last year"}
+PARTS = ("trend", "recent", "last_week", "seasonal")  # Phase CD, R3: the equal-weight combination (evidence/phase_cd/RULES.md)
 TREND_WEEKS = 6     # weeks the trend line is drawn through, as the page's default pattern weeks
 MIN_TRAIN = 4       # weeks a tested week needs before it
 MIN_TESTED = 4      # tested weeks a pick needs
@@ -51,7 +53,12 @@ def predict(name: str, series: Series, target: date) -> Optional[float]:
         if then is None or len(pairs) < 3 or sum(b for _, b in pairs) <= 0:
             return None
         return then * sum(a for a, _ in pairs) / sum(b for _, b in pairs)
-    others = [v for v in (predict(n, past, target) for n in METHODS if n != "blend") if v is not None]
+    if name == "combined":  # Phase CD, R3: met its pre-registered rule against the trend at 1, 2 and 4 weeks ahead
+        parts = {n: predict(n, past, target) for n in PARTS}
+        if parts["trend"] is None:
+            return None
+        return statistics.mean(v for v in parts.values() if v is not None)
+    others = [v for v in (predict(n, past, target) for n in PARTS) if v is not None]
     return statistics.median(others) if len(others) >= 2 else None
 
 

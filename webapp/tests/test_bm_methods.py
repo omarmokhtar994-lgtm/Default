@@ -113,17 +113,22 @@ class TheSuggestion(unittest.TestCase):
         store, vb = book()
         history(store, weeks=8)
         f = vb.forecast(KEY, "Phone", SUN)
-        self.assertEqual(f["suggestion"]["method"], "trend")
+        # Re-pinned 2026-12-08 (Phase CD, R3 met its pre-registered rule, evidence/phase_cd/RULES.md): the measured suggestion is now the equal-weight
+        # combination of the methods ("combined"), not the trend alone.
+        self.assertEqual(f["suggestion"]["method"], "combined")
         acc = f["accuracy"]
         self.assertEqual(acc["tested"], 4)
-        self.assertEqual(acc["used"], "trend")
+        self.assertEqual(acc["used"], "combined")                          # re-pinned with the suggestion above (Phase CD, R3)
         self.assertIn("trend", acc["methods"])
+        self.assertIn("combined", acc["methods"])
 
     def test_with_six_weeks_there_is_no_back_test_and_the_trend_stands(self):
         store, vb = book()
         history(store, weeks=6)
         f = vb.forecast(KEY, "Phone", SUN)
-        self.assertEqual(f["suggestion"]["method"], "trend")
+        # Re-pinned 2026-12-08 (Phase CD, R3 met its pre-registered rule, evidence/phase_cd/RULES.md): the measured suggestion is now the equal-weight
+        # combination of the methods ("combined"), not the trend alone.
+        self.assertEqual(f["suggestion"]["method"], "combined")
         self.assertIsNone(f["accuracy"]["best"])
 
     def test_the_year_over_year_method_is_left_alone(self):

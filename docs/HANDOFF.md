@@ -612,6 +612,15 @@ The owner's screens showed a number on the hour and 0 on the half hour, no way t
 - Lesson: test runs leave an app folder in `/tmp` each (`tmpXXXXXXXX` with `scheduler.db`); 48,000 of them filled the disk and every test failed
   with "database or disk is full". Run tests with `TMPDIR` set to a folder you delete afterwards.
 
+## Phase CD (owner, 2026-12-08): the forecast, from research to two measured changes
+- Research: `research_notes/Forecast methods research/methods.md` (Taylor 2008, Ibrahim et al. 2016, Koole & Li 2023, M4/M5, vendor docs). Rules
+  pre-registered and committed alone (972fd8d, then R1b in bc6ee02); harness `evidence/phase_cd/accuracy.py`, `accuracy_r1b.py`; runs in the same folder.
+- Shipped: R3 (`forecast_methods.predict("combined")`, the suggestion's method in `VolumeBook._history_base` on `_clean_series`) and R1b
+  (`forecast._shape_of`, `smooth`, `QUIET = 100`). Not shipped: R1 (all-day smoothing), R2 (12/24-week window), R4 (rest-of-day update: an owner
+  decision if wanted despite the normal-day cost).
+- Re-pinned with the reason: six `"trend"` method checks in `test_bj_volumes_book` and `test_bm_methods`, the pooled shape in `test_br_forecast_accuracy`.
+  Tests: `test_cd_forecast.py`.
+
 ## Phase CC (owner, 2026-12-08): headcount week over week
 - "Something to track HC changes WoW and to be captured also"; then "fancy easy use and tracking things accurately with emp id or names". Plan:
   `docs/superpowers/plans/2026-12-08-phase-cc-headcount-week-over-week.md`; how-to: `docs/howto/HEADCOUNT.md`.

@@ -656,10 +656,18 @@ class VolumeBook:
         return hist, choice, profile, points
 
     @staticmethod
-    def _history_base(channel: str, points: Sequence[Tuple[int, int]], doc: Dict[str, Any], notes: List[str]):
-        """(method, value, low, high) for the week from the history alone: the measured trend, or the typed year-over-year rate when the planner chose it."""
+    def _history_base(channel: str, points: Sequence[Tuple[int, int]], doc: Dict[str, Any], notes: List[str],
+                      series: Optional[Sequence[Tuple[date, float]]] = None, week_start: Optional[date] = None):
+        """(method, value, low, high) for the week from the history alone: the equal-weight combination of the methods on the clean weekly ``series``
+        (Phase CD, R3, evidence/phase_cd/RULES.md), the measured trend when no series is given or the combination cannot run, or the typed
+        year-over-year rate when the planner chose it. The range is the trend's spread, carried to the value."""
         found = F.suggest_total(points)
         method, value, low, high = "trend", (found[0] if found else None), (found[1] if found else None), (found[2] if found else None)
+        combined = M.predict("combined", series, week_start) if series and week_start else None
+        if combined is not None:
+            method, value = "combined", int(round(combined))
+            if found and found[0] > 0:
+                low, high = int(round(value * found[1] / found[0])), int(round(value * found[2] / found[0]))
         if doc["growth"]["method"] == "growth":
             yoy = doc["growth"]["yoy"].get(channel)
             if yoy is None:
@@ -702,14 +710,14 @@ class VolumeBook:
         return moved
 
     def _suggest(self, key: str, channel: str, week_start: date, profile: F.Profile, points: Sequence[Tuple[int, int]], doc: Dict[str, Any],
-                 skip: Sequence[str], kind: str, dates: Sequence[date], notes: List[str]):
+                 skip: Sequence[str], kind: str, dates: Sequence[date], notes: List[str], series: Optional[Sequence[Tuple[date, float]]] = None):
         """(suggestion, last_year, why not): the week's calls from the history (or last year), then every event and AI period in turn, then what AI moves
         in from other channels."""
         yoy = doc["growth"]["yoy"].get(channel)
         ly_week = (week_start - timedelta(days=364)).isoformat()
         raw = doc["last_year"].get(ly_week, {}).get(channel)
         last_year = None if raw is None else {"week": ly_week, "total": raw, "grown": D.last_year_total(raw, yoy), "yoy": yoy}
-        method, value, low, high = self._history_base(channel, points, doc, notes)
+        method, value, low, high = self._history_base(channel, points, doc, notes, series, week_start)
         if kind == "last_year":
             if last_year is None:
                 return None, last_year, (f"There is no last-year figure for {channel}: type last year's total for the week starting {ly_week}, "
@@ -730,21 +738,31 @@ class VolumeBook:
                "low": None if low is None else int(round(low * ratio)) + move_total, "high": None if high is None else int(round(high * ratio)) + move_total}
         return sug, last_year, ""
 
-    def _accuracy(self, key: str, channel: str, week_start: date, left_out: Sequence[str], reasons: Dict[str, str]) -> Optional[Dict[str, Any]]:
-        """Phase BM: how each way of working out the week's contacts did on this program's own last weeks (``forecast_methods.backtest``), what each
-        says for this week, and the weeks left out of the test as unusual. Information only: the suggestion is not changed by it
-        (evidence/phase_bm/methods.md). None when there is no clean week to test."""
+    def _clean_series(self, key: str, channel: str, week_start: date, left_out: Sequence[str], reasons: Dict[str, str]):
+        """(the clean weekly totals before ``week_start``, a year and twelve weeks back, unusual weeks left out; the unusual weeks), or None with none."""
         step = self.step(key)
         hist = self.history(key, channel, week_start, M.YEAR.days // 7 + 12)
         if not hist:
             return None
-        choice = F.choose_weeks(hist, step, week_start, weeks=M.YEAR.days // 7 + 12, exclude_weeks=left_out, exclude_reasons=reasons)
+        try:
+            choice = F.choose_weeks(hist, step, week_start, weeks=M.YEAR.days // 7 + 12, exclude_weeks=left_out, exclude_reasons=reasons)
+        except ValueError:
+            return None
         series = sorted((start, float(sum(sum(hist[start + timedelta(days=o)]) for o in range(7) if start + timedelta(days=o) in hist)))
                         for start in choice.used)
         if not series:
             return None
         odd = M.unusual(series)
-        clean = [w for w in series if w[0] not in odd]
+        return [w for w in series if w[0] not in odd], odd
+
+    def _accuracy(self, key: str, channel: str, week_start: date, left_out: Sequence[str], reasons: Dict[str, str]) -> Optional[Dict[str, Any]]:
+        """Phase BM: how each way of working out the week's contacts did on this program's own last weeks (``forecast_methods.backtest``), what each
+        says for this week, and the weeks left out of the test as unusual. Information only: the suggestion is not changed by it
+        (evidence/phase_bm/methods.md). None when there is no clean week to test."""
+        found = self._clean_series(key, channel, week_start, left_out, reasons)
+        if found is None:
+            return None
+        clean, odd = found
         out = M.backtest(clean, week_start)
         for name in M.METHODS:
             value = M.predict(name, clean, week_start)
@@ -804,14 +822,16 @@ class VolumeBook:
             problem = str(exc)
         sug, why_not = None, problem
         if profile is not None:
-            sug, out["last_year"], why_not = self._suggest(key, channel, week_start, profile, points, doc, skip, base, dates, out["notes"])
+            clean = self._clean_series(key, channel, week_start, sorted(set(skip) | set(held)), reasons)  # Phase CD, R3
+            sug, out["last_year"], why_not = self._suggest(key, channel, week_start, profile, points, doc, skip, base, dates, out["notes"],
+                                                           clean[0] if clean else None)
             if sug:
                 out["suggestion"] = {**sug, "weeks": [(d.isoformat(), t) for d, (_, t) in zip(choice.used, points)]}
             acc = self._accuracy(key, channel, week_start, sorted(set(skip) | set(held)), reasons)
             if acc is not None:
                 acc["used"] = sug["method"] if sug else None
-                if sug and sug["method"] == "trend":                   # the trend row is the suggestion's own starting number, so the page agrees with itself
-                    acc["methods"]["trend"]["value"] = sug["base"]
+                if sug and sug["method"] in ("trend", "combined") and sug["method"] in acc["methods"]:  # the suggestion's own row agrees with it
+                    acc["methods"][sug["method"]]["value"] = sug["base"]
                 out["accuracy"] = acc
         if use_saved:
             basis = saved.get("basis") or {}

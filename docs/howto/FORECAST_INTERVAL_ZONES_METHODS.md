@@ -43,3 +43,21 @@ The Volumes page reads as three steps: **1. Data** (what really came in), **2. F
 - A handle time per interval was tested too (R2) and did not meet its rule: one handle time for the week stays. Where handle time really changes
   over the day it would help; that needs its own rule first.
 - The share of the week each day gets is unchanged.
+
+## Phase CD (2026-12-08): two changes that met their rules
+
+Four candidates from the research notes (`research_notes/Forecast methods research/methods.md`) were tested on made-up histories against rules written
+before any run (`evidence/phase_cd/RULES.md`, results in the same folder). Two ship:
+
+- **The suggested week total is now the average of the methods** (trend, recent weeks, last week, and the same week last year when a year of history
+  exists), shown as "The average of the methods" in the steps and as the "combined" row of the methods table. It beat the trend alone on 5 of 5
+  made-up series 1 and 2 weeks ahead and on 4 of 5 four weeks ahead, on both seed sets (error down 0.3 to 3 points). Choosing the year-over-year rate
+  still overrides it, and the trend is still used when the history is too short for the combination.
+- **A quiet weekday's interval shape is smoothed**: when it averages under 100 contacts per open interval per week, each interval becomes the
+  weighted mean of itself and its open neighbours (1, 2, 1); closed intervals stay closed. Busier weekdays keep the pooled shape. On fresh seeds it
+  lowered interval error on 5 of 7 histories (about 12.5% to 8.3% at 1,500 contacts a week, about 8% to 4.9% with 15-minute intervals) and was never
+  higher.
+
+Not shipped, each for its stated rule: smoothing every weekday (worse at high volume), reading the pattern from 12 or 24 weeks (worse when the pattern
+changes), and updating the rest of the day from the morning's actuals (much better on surprise days, but up to 2.8 points worse on normal days, past
+the 0.5 allowed).

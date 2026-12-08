@@ -160,11 +160,44 @@ def build_profile(days: Dict[date, List[float]], step: int, choice: WeekChoice) 
         week = sum(totals.values())
         for w in choice.open_days:
             day_mix[w].append(totals[w] / week)
-    shares = {w: (_normalise(per_day[w]) if w in per_day else [0.0] * slots) for w in range(7)}
+    weeks_n = max(1, len(choice.used))
+    shares = {w: (_shape_of(per_day[w], weeks_n) if w in per_day else [0.0] * slots) for w in range(7)}
     mix = _normalise([statistics.median(day_mix[w]) if w in day_mix else 0.0 for w in range(7)])
     return Profile(step=step, shares=shares, day_shares={w: mix[w] for w in range(7)},
                    weeks_used={w: (len(choice.used) if w in per_day else 0) for w in range(7)},
                    used=[d.isoformat() for d in choice.used], skipped=list(choice.skipped), closed=list(choice.closed), short=choice.short)
+
+
+QUIET = 100  # Phase CD, R1b: contacts per open interval per week below which a weekday's shape is smoothed (evidence/phase_cd/RULES.md)
+
+
+def smooth(shares: Sequence[float], weights: Sequence[float] = (1, 2, 1)) -> List[float]:
+    """Each open interval (a share above zero) as the weighted mean of itself and its open neighbours; a closed interval stays zero and is never a
+    neighbour; renormalised."""
+    half = len(weights) // 2
+    out: List[float] = []
+    for i, v in enumerate(shares):
+        if v <= 0:
+            out.append(0.0)
+            continue
+        num = den = 0.0
+        for j, wt in enumerate(weights):
+            k = i + j - half
+            if 0 <= k < len(shares) and shares[k] > 0:
+                num += wt * shares[k]
+                den += wt
+        out.append(num / den)
+    return _normalise(out)
+
+
+def _shape_of(pooled: Sequence[float], weeks: int) -> List[float]:
+    """A weekday's interval shape from its contacts summed over ``weeks`` chosen weeks (Phase BR, pooled), smoothed when it is quiet: under ``QUIET``
+    contacts per open interval per week (Phase CD, R1b met its rule on fresh seeds: lower error on 5 of 7 histories, never higher)."""
+    open_n = sum(1 for v in pooled if v > 0)
+    shares = _normalise(pooled)
+    if open_n and sum(pooled) / weeks / open_n < QUIET:
+        return smooth(shares)
+    return shares
 
 
 def _theil_sen(points: Sequence[Tuple[float, float]]) -> Tuple[float, float]:

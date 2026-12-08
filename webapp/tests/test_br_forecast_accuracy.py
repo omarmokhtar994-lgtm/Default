@@ -30,10 +30,13 @@ class ThePooledShape(unittest.TestCase):
         self.profile = F.build_profile(days, STEP, F.choose_weeks(days, STEP, TARGET, weeks=3))
 
     def test_a_weekday_shape_is_its_contacts_summed_over_the_weeks(self):
-        # Monday: 50 of 90 contacts in the second interval, 40 of 90 in the third (the median of the day shares would give 0.5 and 0.5)
+        # Monday: 50 of 90 contacts in the second interval, 40 of 90 in the third (the median of the day shares would give 0.5 and 0.5).
+        # Re-pinned 2026-12-08 (Phase CD, R1b met its pre-registered rule): a weekday this quiet (under 100 contacts per open interval per week)
+        # has its pooled shape smoothed 1, 2, 1 over its open intervals, so the pooled 50/90 and 40/90 are what is smoothed.
         mon = self.profile.shares[0]
-        self.assertAlmostEqual(mon[1], 50 / 90, places=12)
-        self.assertAlmostEqual(mon[2], 40 / 90, places=12)
+        expect = F.smooth([0.0, 50 / 90, 40 / 90, 0.0])
+        self.assertAlmostEqual(mon[1], expect[1], places=12)
+        self.assertAlmostEqual(mon[2], expect[2], places=12)
         self.assertEqual((mon[0], mon[3]), (0.0, 0.0))
 
     def test_the_day_mix_is_still_the_median_of_the_week_shares(self):

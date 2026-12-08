@@ -15,18 +15,44 @@ REASONS = {"joined": ("New hire", "Transfer in", "Return", "Other"),
 
 
 def roster(week: Dict[str, Any]) -> Dict[str, Dict[str, str]]:
-    """Name -> language, team lead (the Schedule tab's TL column) and the week's state: working, leave or off."""
+    """Name -> Emp ID (the Schedule tab's column, "" when blank), language, team lead (the TL column) and the week's state: working, leave or
+    off."""
     out: Dict[str, Dict[str, str]] = {}
     for a in week.get("associates", []):
         cells = [str(c or "").strip() for c in a.get("days", [])]
         state = ("working" if any(shift_span(c) for c in cells) else
                  "leave" if any(c.casefold().startswith("leave") for c in cells) else "off")
-        out[a["name"]] = {"language": a.get("language", "") or "", "tl": " ".join((a.get("tl") or "").split()), "state": state}
+        out[a["name"]] = {"emp_id": str(a.get("emp_id") or "").strip(), "language": a.get("language", "") or "",
+                          "tl": " ".join((a.get("tl") or "").split()), "state": state}
     return out
 
 
-def compare(prev: Dict[str, Any], cur: Dict[str, Any]) -> Dict[str, List[str]]:
-    return {"joined": sorted(set(cur) - set(prev)), "left": sorted(set(prev) - set(cur))}
+def _fold(name: str) -> str:
+    return " ".join(name.split()).casefold()
+
+
+def compare(prev: Dict[str, Any], cur: Dict[str, Any]) -> Dict[str, Any]:
+    """Who joined and who left, by Emp ID where both weeks have one (owner, 2026-12-08: "tracking things accurately with emp id or names"), else by
+    name (spaces and letter case aside). The same Emp ID under another name is a rename, not a leaver and a joiner: ``renamed`` lists
+    (old name, new name, Emp ID)."""
+    left, joined = set(prev), set(cur)
+    renamed = []
+    by_id = {v["emp_id"]: n for n, v in prev.items() if v.get("emp_id")}
+    for n, v in cur.items():
+        old = by_id.get(v.get("emp_id") or "")
+        if old is not None and old in left:
+            left.discard(old)
+            joined.discard(n)
+            if old != n:
+                renamed.append((old, n, v["emp_id"]))
+    by_name = {_fold(n): n for n in left if not (prev[n].get("emp_id") and any(c.get("emp_id") for c in cur.values()))}
+    for n in sorted(joined):
+        old = by_name.get(_fold(n))
+        if old is not None and not (cur[n].get("emp_id") and prev[old].get("emp_id")):
+            left.discard(old)
+            joined.discard(n)
+            del by_name[_fold(n)]
+    return {"joined": sorted(joined), "left": sorted(left), "renamed": sorted(renamed)}
 
 
 def _count(names: Dict[str, Dict[str, str]], key: str) -> Dict[str, int]:
@@ -49,11 +75,12 @@ def rows(weeks: Sequence[Tuple[date, Optional[Dict[str, Any]]]]) -> List[Dict[st
         row: Dict[str, Any] = {"week": when, "missing": False, "hc": len(names),
                                "working": sum(1 for v in names.values() if v["state"] == "working"),
                                "on_leave": sum(1 for v in names.values() if v["state"] == "leave"),
-                               "joined": [], "left": [], "net": None, "attrition": None, "compared_with": None, "prev_hc": None,
+                               "joined": [], "left": [], "renamed": [], "net": None, "attrition": None, "compared_with": None, "prev_hc": None,
                                "by_language": _count(names, "language"), "by_tl": _count(names, "tl"), "names": names}
         if last is not None:
             moved = compare(last[1], names)
-            row.update(moved, net=len(names) - len(last[1]), compared_with=last[0], prev_hc=len(last[1]),
+            row.update(moved, gone={n: last[1][n] for n in moved["left"]},  # a leaver's Emp ID, language and team lead, from the week before
+                       net=len(names) - len(last[1]), compared_with=last[0], prev_hc=len(last[1]),
                        attrition=round(100 * len(moved["left"]) / len(last[1]), 1) if last[1] else None)
         out.append(row)
         last = (when, names)
@@ -93,7 +120,7 @@ class HeadcountBook:
             if r["missing"]:
                 continue
             team = self.days.team_of(program, r["week"])
-            r["tm"] = {n: (team.get(n) or {}).get("name", "") for n in r["names"]}
+            r["tm"] = {n: (team.get(n) or {}).get("name", "") for n in list(r["names"]) + list(r.get("gone", {}))}
             r["by_tm"] = _count({n: {"tm": r["tm"][n]} for n in r["names"]}, "tm")
             r["reasons"] = {(kind, n): kept[(r["week"].isoformat(), kind, n)] for kind in ("joined", "left") for n in r[kind]
                             if (r["week"].isoformat(), kind, n) in kept}

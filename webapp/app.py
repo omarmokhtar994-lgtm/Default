@@ -636,12 +636,13 @@ def create_app(config: Dict[str, Any]) -> Flask:
                   "run_week": "week", "run_schedules": "schedules", "program": "analysis", "programs": "programs",
                   "exports_page": "exports", "incidents_page": "incidents", "shrinkage_page": "shrinkage", "team_page": "team", "admin_users": "people", "program_setup": "setup",
                   "with_setup": "with", "channel_setup": "channels", "notifications_page": "notify", "roles_page": "roles",
-                  "day_wallboard": "wallboard", "me": "me", "me_breaks": "me_day", "requests_page": "requests", "volumes_page": "volumes"}
+                  "day_wallboard": "wallboard", "me": "me", "me_breaks": "me_day", "requests_page": "requests", "volumes_page": "volumes",
+                  "headcount_page": "headcount"}
     PROGRAM_PAGES = {"overview": "/overview?program={key}", "day": "/day?program={key}", "week": "/week?program={key}",
                      "schedules": "/schedules?program={key}", "analysis": "/programs/{key}",
                      "home": "/?program={key}",  # Home shows the program picked (owner, 2026-10-08)
                      "with": "/setup/with?program={key}", "channels": "/setup/channels?program={key}",
-                     "volumes": "/volumes?program={key}"}
+                     "volumes": "/volumes?program={key}", "headcount": "/headcount?program={key}"}
 
     def _unit_choices(programs: list) -> list:
         """Each program with its LOBs as (key, name) pairs, for the left menu's picker."""

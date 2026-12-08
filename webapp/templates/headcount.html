@@ -1,0 +1,65 @@
+{# © 2026 Omar Mokhtar. All rights reserved. #}
+{% extends "base.html" %}
+{% block title %}Headcount on Team Scheduler{% endblock %}
+{% macro who(name, info, tm) %}<b>{{ name }}</b>{% if info.emp_id %} <span class="tl-tag" title="Emp ID">{{ info.emp_id }}</span>{% endif %}{% if tm %}<small class="tl-tm">{{ tm }}</small>{% endif %}{% endmacro %}
+{% block content %}
+<div class="phead"><div>
+  <h1>Headcount</h1>
+  <p class="byline">{{ label }}. Everyone on each week's schedule in use, matched by Emp ID (by name where it is blank): who joined, who left, and why.</p>
+</div>
+<p class="hc-acts"><a class="button" href="{{ url_for('headcount_xlsx', program=key, weeks=weeks) }}">Download (Excel)</a></p></div>
+<p class="chan" role="group" aria-label="Weeks shown"><span class="dim">Weeks shown</span>{% for n in spans %} <a class="button{% if n == weeks %} primary{% endif %}" href="{{ url_for('headcount_page', program=key, weeks=n) }}"{% if n == weeks %} aria-current="true"{% endif %}>{{ n }}</a>{% endfor %}</p>
+{% if not latest %}<p class="empty">No schedule has been uploaded for {{ label }} yet. Headcount starts with the first week that has one.</p>{% else %}
+<section class="tiles" aria-label="Headcount in numbers">
+  <p class="tile"><span class="tile-label">Headcount, week of {{ latest.week.strftime('%d %b') }}</span><b>{{ latest.hc }}</b><small class="dim">{{ latest.working }} working{% if latest.on_leave %}, {{ latest.on_leave }} on leave all week{% endif %}</small></p>
+  <p class="tile"><span class="tile-label">Change on the week before</span><b{% if latest.net and latest.net < 0 %} class="warn-ink"{% endif %}>{{ signed(latest.net) or '–' }}</b><small class="dim">{% if latest.compared_with %}{{ latest.joined|length }} joined, {{ latest.left|length }} left{% else %}no earlier week to compare{% endif %}</small></p>
+  <p class="tile"><span class="tile-label">Joined and left, {{ weeks }} weeks</span><b>+{{ joined_n }} <small class="of">/</small> {{ signed(-left_n) if left_n else '0' }}</b><small class="dim">over the weeks shown</small></p>
+  <p class="tile"><span class="tile-label">Attrition a month, measured</span><b>{{ '%.1f%%'|format(monthly) if monthly is not none else '–' }}</b><small class="dim">{% if monthly is not none %}leavers over the average headcount{% else %}needs two weeks compared{% endif %}</small></p>
+</section>
+{% set top = (rows|rejectattr('missing')|map(attribute='hc')|max) or 1 %}
+<section class="panel" aria-labelledby="hc-chart-h">
+  <h2 id="hc-chart-h">Headcount by week</h2>
+  <svg class="hc-chart" viewBox="0 0 {{ rows|length * 40 }} 140" preserveAspectRatio="none" role="img" aria-label="Headcount by week: {% for r in rows %}{{ r.week.strftime('%d %b') }} {{ 'no schedule' if r.missing else r.hc }}{{ ', ' if not loop.last }}{% endfor %}">
+    {% for r in rows %}{% set x = loop.index0 * 40 %}{% if r.missing %}<rect class="hc-gap" x="{{ x + 8 }}" y="118" width="24" height="2"/>{% else %}{% set h = (110 * r.hc / top)|round(1) %}<rect class="hc-bar{% if r.net and r.net < 0 %} down{% elif r.net and r.net > 0 %} up{% endif %}" x="{{ x + 8 }}" y="{{ 120 - h }}" width="24" height="{{ h }}"><title>{{ r.week.strftime('%d %b %Y') }}: {{ r.hc }}{% if r.net is not none %} ({{ signed(r.net) }}){% endif %}</title></rect><text class="hc-n" x="{{ x + 20 }}" y="{{ 116 - h }}">{{ r.hc }}</text>{% endif %}<text class="hc-wk" x="{{ x + 20 }}" y="134">{{ r.week.strftime('%d/%m') }}</text>{% endfor %}
+  </svg>
+  <p class="legend2"><span><i class="k hc-k up"></i>Up on the week before</span><span><i class="k hc-k down"></i>Down</span><span><i class="k hc-k"></i>No change</span></p>
+</section>
+<section class="panel" aria-labelledby="hc-weeks-h">
+  <h2 id="hc-weeks-h">Week by week</h2>
+  <div class="scroll" role="region" tabindex="0" aria-label="Week by week (scrolls sideways)"><table class="adh-t hc-t">
+  <thead><tr><th scope="col">Week starting</th><th scope="col" class="n">Headcount</th><th scope="col" class="n">Working</th><th scope="col" class="n">On leave all week</th><th scope="col" class="n">Joined</th><th scope="col" class="n">Left</th><th scope="col" class="n">Net change</th><th scope="col" class="n">Attrition</th></tr></thead>
+  <tbody>{% for r in rows|reverse %}<tr>
+    <th scope="row">{{ r.week.strftime('%a %d %b %Y') }}</th>
+    {% if r.missing %}<td colspan="7" class="dim">No schedule in use for this week</td>{% else %}<td class="n">{{ r.hc }}</td><td class="n">{{ r.working }}</td><td class="n">{{ r.on_leave }}</td><td class="n">{{ r.joined|length if r.compared_with else '–' }}</td><td class="n">{{ r.left|length if r.compared_with else '–' }}</td><td class="n{% if r.net and r.net < 0 %} warn-ink{% endif %}">{{ signed(r.net) or '–' }}</td><td class="n">{{ '%.1f%%'|format(r.attrition) if r.attrition is not none else '–' }}</td>{% endif %}
+  </tr>{% endfor %}</tbody></table></div>
+</section>
+<section class="panel" id="moves" aria-labelledby="hc-moves-h">
+  <h2 id="hc-moves-h">Who joined and who left</h2>
+  <form method="get" action="{{ url_for('headcount_page') }}" class="exp-row hc-find"><input type="hidden" name="program" value="{{ key }}"><input type="hidden" name="weeks" value="{{ weeks }}">
+    <label>Find a name or Emp ID <input type="search" name="q" value="{{ q }}" autocomplete="off" spellcheck="false" placeholder="For example Associate 14 or 574476"></label>
+    <button type="submit">Find</button>{% if q %} <a href="{{ url_for('headcount_page', program=key, weeks=weeks, _anchor='moves') }}">Show everyone</a>{% endif %}</form>
+  {% for r in moves %}<h3>Week of {{ r.week.strftime('%d %b %Y') }} <small class="dim">compared with {{ r.compared_with.strftime('%d %b') }}</small></h3>
+  <ul class="hc-list">
+  {% for kind in ('joined', 'left') %}{% for n in r[kind] %}{% set info = (r.names if kind == 'joined' else r.gone)[n] %}{% set why = r.reasons.get((kind, n)) %}
+    <li class="hc-move {{ kind }}"><span class="hc-what">{{ 'Joined' if kind == 'joined' else 'Left' }}</span><span class="hc-who">{{ who(n, info, r.tm.get(n)) }}</span>
+    {% if can('schedules_change') %}<form method="post" action="{{ url_for('headcount_reason') }}" class="hc-why"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="program" value="{{ key }}"><input type="hidden" name="weeks" value="{{ weeks }}"><input type="hidden" name="week" value="{{ r.week.isoformat() }}"><input type="hidden" name="name" value="{{ n }}"><input type="hidden" name="kind" value="{{ kind }}">
+      <label>Reason <select name="reason"><option value=""{% if not why %} selected{% endif %} disabled>Pick a reason</option>{% for x in reasons[kind] %}<option value="{{ x }}"{% if why and why.reason == x %} selected{% endif %}>{{ x }}</option>{% endfor %}</select></label>
+      <label>Note <input name="note" maxlength="200" value="{{ why.note if why else '' }}" autocomplete="off"></label>
+      <button type="submit">Save</button></form>
+    {% else %}<span class="hc-why">{{ (why.reason ~ (': ' ~ why.note if why.note else '')) if why else 'No reason given yet' }}</span>{% endif %}</li>
+  {% endfor %}{% endfor %}
+  {% for old, new, emp in r.renamed %}<li class="hc-move renamed"><span class="hc-what">Renamed</span><span class="hc-who"><b>{{ old }}</b> is now <b>{{ new }}</b> <span class="tl-tag" title="Emp ID">{{ emp }}</span></span></li>{% endfor %}
+  </ul>
+  {% else %}<p class="empty">{% if q %}Nobody matching "{{ q }}" joined or left in the weeks shown.{% else %}Nobody joined or left in the weeks shown.{% endif %}</p>{% endfor %}
+</section>
+<section class="panel" aria-labelledby="hc-mix-h">
+  <h2 id="hc-mix-h">Week of {{ latest.week.strftime('%d %b') }} by language and team manager</h2>
+  <div class="hc-mix">
+    <table class="adh-t"><caption class="sr-only">By language</caption><thead><tr><th scope="col">Language</th><th scope="col" class="n">People</th></tr></thead>
+    <tbody>{% for k, v in latest.by_language.items() %}<tr><th scope="row">{{ k }}</th><td class="n">{{ v }}</td></tr>{% endfor %}</tbody></table>
+    <table class="adh-t"><caption class="sr-only">By team manager</caption><thead><tr><th scope="col">Team manager</th><th scope="col" class="n">People</th></tr></thead>
+    <tbody>{% for k, v in latest.by_tm.items() %}<tr><th scope="row">{{ k }}</th><td class="n">{{ v }}</td></tr>{% endfor %}</tbody></table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

@@ -26,14 +26,26 @@ def week(*people):
 class TheCounting(unittest.TestCase):
     def test_a_roster_says_who_works_who_is_on_leave_and_who_is_off(self):
         got = H.roster(week(person("Associate 01", WORK), person("Associate 02", LEAVE, "Arabic", "Team Lead 002"), person("Associate 03", OFF)))
-        self.assertEqual(got, {"Associate 01": {"language": "English", "tl": "Team Lead 001", "state": "working"},
-                               "Associate 02": {"language": "Arabic", "tl": "Team Lead 002", "state": "leave"},
-                               "Associate 03": {"language": "English", "tl": "Team Lead 001", "state": "off"}})
+        # Emp ID added the same day (owner: "tracking things accurately with emp id or names"); blank here
+        self.assertEqual(got, {"Associate 01": {"emp_id": "", "language": "English", "tl": "Team Lead 001", "state": "working"},
+                               "Associate 02": {"emp_id": "", "language": "Arabic", "tl": "Team Lead 002", "state": "leave"},
+                               "Associate 03": {"emp_id": "", "language": "English", "tl": "Team Lead 001", "state": "off"}})
 
     def test_compare_names_who_joined_and_who_left(self):
         a = H.roster(week(person("Associate 01", WORK), person("Associate 02", WORK)))
         b = H.roster(week(person("Associate 02", WORK), person("Associate 04", WORK), person("Associate 03", WORK)))
-        self.assertEqual(H.compare(a, b), {"joined": ["Associate 03", "Associate 04"], "left": ["Associate 01"]})
+        self.assertEqual(H.compare(a, b), {"joined": ["Associate 03", "Associate 04"], "left": ["Associate 01"], "renamed": []})
+
+    def test_by_emp_id_a_new_spelling_is_a_rename_not_a_leaver_and_a_joiner(self):
+        a = H.roster(week(dict(person("Associate 01", WORK), emp_id="1001"), dict(person("Associate 02", WORK), emp_id="1002")))
+        b = H.roster(week(dict(person("Associate 1", WORK), emp_id="1001"), dict(person("Associate 02", WORK), emp_id="1003")))
+        # 1001 renamed; Associate 02 kept the name but has a new Emp ID: a different person, so one left and one joined
+        self.assertEqual(H.compare(a, b), {"joined": ["Associate 02"], "left": ["Associate 02"], "renamed": [("Associate 01", "Associate 1", "1001")]})
+
+    def test_without_emp_ids_the_name_is_matched_ignoring_spaces_and_case(self):
+        a = H.roster(week(person("Associate  01", WORK)))
+        b = H.roster(week(person("associate 01", WORK)))
+        self.assertEqual(H.compare(a, b), {"joined": [], "left": [], "renamed": []})
 
     def weeks(self):
         return [(W1, week(person("Associate 01", WORK), person("Associate 02", WORK), person("Associate 03", WORK), person("Associate 04", WORK))),
@@ -157,3 +169,68 @@ class TheBook(_TwoWeeks):
 
     def test_too_few_weeks_give_no_monthly_attrition(self):
         self.assertIsNone(self.book.weeks(self.key)["monthly"])
+
+
+import html as _html  # noqa: E402
+
+from webapp.permissions import ENDPOINTS  # noqa: E402
+
+
+class ThePage(_TwoWeeks):
+    def get(self, path="/headcount", **args):
+        args.setdefault("program", self.key)
+        return self.client.get(path, query_string=args)
+
+    def text(self, **args):
+        reply = self.get(**args)
+        self.assertEqual(reply.status_code, 200)
+        return _html.unescape(reply.get_data(as_text=True))
+
+    def test_the_rights(self):
+        self.assertEqual((ENDPOINTS["headcount_page"], ENDPOINTS["headcount_xlsx"], ENDPOINTS["headcount_reason"]),
+                         ("schedules_view", "schedules_view", "schedules_change"))
+
+    def test_the_page_shows_each_week_and_who_left(self):
+        page = self.text()
+        self.assertIn("<h1>Headcount</h1>", page)
+        rows = self.book.weeks(self.key)["rows"]
+        self.assertRegex(page, rf'<th scope="row">\s*Sun 18 Oct 2026\s*</th>\s*<td class="n">{rows[1]["hc"]}</td>')
+        for name in self.gone:
+            self.assertIn(name, page)
+        self.assertIn("−2", page)                                 # net change, with a real minus sign
+        self.assertIn('href="/headcount?program=', page.split('aria-label="Main"')[1].split("</nav>")[0])   # in the menu
+
+    def test_a_reason_is_saved_from_the_page_and_shown(self):
+        reply = self.client.post("/headcount/reason", data={"csrf_token": token(self.client), "program": self.key, "week": SECOND.isoformat(),
+                                                            "name": self.gone[0], "kind": "left", "reason": "Resigned", "note": "Moved abroad"},
+                                 follow_redirects=True)
+        page = _html.unescape(reply.get_data(as_text=True))
+        self.assertIn(f"Saved: {self.gone[0]} left, Resigned.", page)
+        self.assertRegex(page, rf'(?s){self.gone[0]}.*?<option value="Resigned" selected>')
+        self.assertIn("Moved abroad", page)
+
+    def test_a_bad_reason_is_refused_in_words(self):
+        reply = self.client.post("/headcount/reason", data={"csrf_token": token(self.client), "program": self.key, "week": SECOND.isoformat(),
+                                                            "name": self.gone[0], "kind": "left", "reason": "Bored"}, follow_redirects=True)
+        self.assertIn("Pick a reason", _html.unescape(reply.get_data(as_text=True)))
+        self.assertEqual(self.store.list_hc_moves(self.key), [])
+
+    def test_the_download_holds_the_table(self):
+        import io as _io
+        from openpyxl import load_workbook as _load
+        reply = self.get("/headcount.xlsx")
+        self.assertEqual(reply.status_code, 200)
+        wb = _load(_io.BytesIO(reply.data))
+        weekly = [tuple(r) for r in wb["Weeks"].iter_rows(values_only=True)]
+        self.assertEqual(weekly[0][:7], ("Week starting", "Headcount", "Working", "On leave all week", "Joined", "Left", "Net change"))
+        rows = self.book.weeks(self.key)["rows"]
+        self.assertEqual(weekly[2][:7], ("2026-10-18", rows[1]["hc"], rows[1]["working"], rows[1]["on_leave"], 0, 2, -2))
+        moves = [tuple(r) for r in wb["Joined and left"].iter_rows(values_only=True)]
+        self.assertEqual(moves[0], ("Week starting", "Name", "Joined or left", "Reason", "Note", "Team manager"))
+        self.assertEqual(sorted(m[1] for m in moves[1:]), self.gone)
+
+    def test_a_program_the_person_lacks_is_refused(self):
+        from webapp.tests.test_runs import sign_in
+        self.store.add_user("plan_x", "Associate 90", "Made-up-pass-123", must_change=False)
+        other = sign_in(self.app, "plan_x", "Made-up-pass-123")
+        self.assertEqual(other.get("/headcount", query_string={"program": self.key}).status_code, 403)

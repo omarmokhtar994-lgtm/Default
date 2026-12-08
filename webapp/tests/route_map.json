@@ -22,6 +22,7 @@
   "extensions": [
    "changes",
    "days",
+   "headcount",
    "leave",
    "live",
    "notifier",
@@ -560,6 +561,30 @@
    "goto",
    [
     "GET"
+   ],
+   []
+  ],
+  [
+   "/headcount",
+   "headcount_page",
+   [
+    "GET"
+   ],
+   []
+  ],
+  [
+   "/headcount.xlsx",
+   "headcount_xlsx",
+   [
+    "GET"
+   ],
+   []
+  ],
+  [
+   "/headcount/reason",
+   "headcount_reason",
+   [
+    "POST"
    ],
    []
   ],
